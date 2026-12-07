@@ -1,8 +1,10 @@
 # Post Quantum Relay
 
 An experimental relay accepting ordinary secp256k1 events and nonstandard
-ML-DSA-44-signed events. Stroma provides key generation, canonical event hashing,
-classical verification and the optional PQ backend. Monstr remains responsible
+ML-DSA-44-signed events, plus explicitly tagged ML-DSA-65/87 events. Stroma provides key generation, canonical event hashing,
+classical verification and the optional PQ backend. Generic event signing and
+verification use Stroma's public `sign_pq_event` and `validate_signed_event`
+APIs, preserving existing tagged and untagged wire events. Monstr remains responsible
 for the relay server, SQLite storage and subscriptions.
 
 This is not standard NIP-01 interoperability or Stroma's proposed encrypted
@@ -13,6 +15,14 @@ not encrypt records or solve harvest-now-decrypt-later exposure.
 
 - Classical keys: 32 bytes; signatures: 64 bytes.
 - ML-DSA-44 keys: 1,312 bytes; signatures: 2,420 bytes.
+- ML-DSA-65 keys: 1,952 bytes; signatures: 3,309 bytes.
+- ML-DSA-87 keys: 2,592 bytes; signatures: 4,627 bytes.
+- With no `alg` tag, infer Schnorr or ML-DSA-44 from exact public-key length.
+- A present tag must be exactly `["alg", "schnorr"]`, `["alg", "ML-DSA-44"]`,
+  `["alg", "ML-DSA-65"]`, or `["alg", "ML-DSA-87"]` and occur once.
+  The selected profile must match both key and signature lengths. Unknown,
+  malformed, duplicate or mismatched tags fail without fallback. ML-DSA-65/87
+  require a tag; stored untagged events are never rewritten.
 - Keys and signatures are lowercase hex in event JSON.
 - The event ID is SHA-256 of the usual canonical event serialization.
 - ML-DSA signs the 32-byte event ID with an empty context, retaining the previous
@@ -37,8 +47,10 @@ are preserved from the existing requirements files; development tests are in the
 `dev` group. The requirements files remain available for existing pip workflows,
 but Poetry and Docker use the lockfile.
 
-Stroma is pinned to commit
-`51496fa6094a126311e9ea59ea06081cd8fbf9f7` with its `pq` extra.
+Stroma tracks `main` with its `pq` extra. Poetry's lockfile records the exact
+resolved commit for reproducible builds. Run `poetry update stroma-nostr` to
+adopt a newer commit, test it, and commit the lockfile before deployment.
+The pip requirements entry follows `main` directly and does not use Poetry's lock.
 That extra pins liboqs-python 0.16.0.2; native liboqs must be 0.16.0.
 The application never imports `oqs` or compiles native code at startup.
 The Stroma adapter loads only the explicitly configured native library.
@@ -51,7 +63,7 @@ docker compose up -d pqrelay
 ```
 
 The builder compiles pinned liboqs commit
-`5a1a854b0dc9f2141bdc771c555ee60c37950183` (0.16.0), enabling ML-DSA-44
+`5a1a854b0dc9f2141bdc771c555ee60c37950183` (0.16.0), enabling ML-DSA-44/65/87
 and ML-KEM-768. ML-KEM is required by the fixed Stroma backend but is not used
 for relay events. Poetry installs locked runtime dependencies in the builder;
 development dependencies and Poetry itself are not copied into the runtime image.

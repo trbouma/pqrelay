@@ -1381,8 +1381,8 @@ pq = ["liboqs-python (==0.16.0.2)"]
 [package.source]
 type = "git"
 url = "https://github.com/trbouma/stroma.git"
-reference = "51496fa6094a126311e9ea59ea06081cd8fbf9f7"
-resolved_reference = "51496fa6094a126311e9ea59ea06081cd8fbf9f7"
+reference = "main"
+resolved_reference = "94d7f4bfd8eda5ca6e9a3b4c2f95b9989d18fd3f"
 
 [[package]]
 name = "tomli"
@@ -1607,4 +1607,4 @@ propcache = ">=0.2.1"
 [metadata]
 lock-version = "2.0"
 python-versions = ">=3.11,<3.14"
-content-hash = "9f54bc08595a2522ad3179be6e9d3b5c25a9e8582c5550b410c6af4d8b77d1f3"
+content-hash = "60c71a635aa3db28ed5b8d89998936e8b55ed878a07b97b7783e295f94331746"

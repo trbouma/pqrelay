@@ -17,7 +17,7 @@ RUN git init /tmp/liboqs \
 RUN cmake -S /tmp/liboqs -B /tmp/liboqs/build -G Ninja \
        -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON \
        -DOQS_BUILD_ONLY_LIB=ON -DOQS_USE_OPENSSL=ON \
-       '-DOQS_MINIMAL_BUILD=SIG_ml_dsa_44;KEM_ml_kem_768' \
+       '-DOQS_MINIMAL_BUILD=SIG_ml_dsa_44;SIG_ml_dsa_65;SIG_ml_dsa_87;KEM_ml_kem_768' \
        -DCMAKE_INSTALL_PREFIX=/opt/liboqs \
     && cmake --build /tmp/liboqs/build --parallel 4 \
     && cmake --install /tmp/liboqs/build

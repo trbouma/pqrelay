@@ -26,7 +26,7 @@ class PQRelay(Relay):
         self._relay_information.setdefault(
             'description',
             'Experimental relay for classical Nostr events and nonstandard '
-            'ML-DSA-44-signed events, using Stroma cryptography and Monstr '
+            'ML-DSA-44-signed events and tagged ML-DSA-65/87 events, using Stroma cryptography and Monstr '
             'relay storage. PQ signatures are not a standardized NIP and '
             'do not encrypt event content.'
         )

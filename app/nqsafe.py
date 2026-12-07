@@ -6,12 +6,14 @@ import re
 
 from monstr.event.event import Event
 from stroma import Event as StromaEvent
+from stroma import sign_pq_event, validate_signed_event
 from stroma.pq import PQBackend
+from stroma.event_algorithms import ALGORITHMS, select_algorithm, validate_signature_shape
 
 
-@lru_cache(maxsize=1)
-def get_backend():
-    return PQBackend(os.environ.get("PQRELAY_LIBOQS_PATH", "/usr/local/lib/liboqs.so"))
+@lru_cache(maxsize=3)
+def get_backend(algorithm="ML-DSA-44"):
+    return PQBackend(os.environ.get("PQRELAY_LIBOQS_PATH", "/usr/local/lib/liboqs.so"), algorithm=algorithm)
 
 
 def _hex(value, size):
@@ -23,14 +25,12 @@ def validate_shape(data):
         raise ValueError("event must be an object")
     if not _hex(data.get("id"), 32):
         raise ValueError("invalid event id")
-    public = data.get("pubkey")
-    if not (_hex(public, 32) or _hex(public, 1312)):
-        raise ValueError("only secp256k1 and ML-DSA-44 public keys are supported")
-    if not _hex(data.get("sig"), 64 if len(public) == 64 else 2420):
-        raise ValueError("invalid signature encoding or size")
+    algorithm = validate_signature_shape(data.get("pubkey"), data.get("sig"), data.get("tags"))
     for field in ("created_at", "kind"):
         if not isinstance(data.get(field), int) or isinstance(data[field], bool) or not 0 <= data[field] <= 2**63 - 1:
             raise ValueError(f"invalid {field}")
+    if data['kind'] > 65535:
+        raise ValueError('kind must be from 0 through 65535')
     if not isinstance(data.get("content"), str):
         raise ValueError("content must be a string")
     tags = data.get("tags")
@@ -39,10 +39,13 @@ def validate_shape(data):
         for tag in tags
     ):
         raise ValueError("tags must be arrays of strings")
+    return algorithm
 
 
 class PQEvent(Event):
-    sigalg = "ML-DSA-44"
+    @property
+    def sigalg(self):
+        return select_algorithm(self.pub_key, self.data()['tags'])
 
     def _stroma_event(self):
         return StromaEvent.load(self.data())
@@ -55,27 +58,20 @@ class PQEvent(Event):
             event.sign(priv_key)
             self._pub_key, self._id, self._sig = event.pub_key, event.id, event.sig
         else:
-            if not _hex(priv_key, 2560) or not _hex(self.pub_key, 1312):
-                raise ValueError("ML-DSA-44 key sizes required")
-            event_id = event.calculate_id()
-            backend = get_backend()
-            signature = backend.sign(bytes.fromhex(event_id), bytes.fromhex(priv_key), context=b"")
-            if not backend.verify(bytes.fromhex(event_id), signature, bytes.fromhex(self.pub_key), context=b""):
-                raise ValueError("signing key does not match event public key")
-            self._id, self._sig = event_id, signature.hex()
+            algorithm = select_algorithm(self.pub_key, self.data()['tags'])
+            if algorithm == 'schnorr' or not _hex(priv_key, ALGORITHMS[algorithm].secret_bytes):
+                raise ValueError("private key size must match selected ML-DSA algorithm")
+            signed = sign_pq_event(self.data(), public_key=self.pub_key,
+                                  secret_key=bytes.fromhex(priv_key), backend=get_backend(algorithm))
+            self._id, self._sig = signed['id'], signed['sig']
 
     def is_valid(self):
         try:
             data = self.data()
-            validate_shape(data)
-            event = StromaEvent.load(data)
-            if event.calculate_id() != data["id"]:
-                return False
-            if len(data["pubkey"]) == 64:
-                return event.is_valid()
-            return get_backend().verify(bytes.fromhex(data["id"]), bytes.fromhex(data["sig"]),
-                                        bytes.fromhex(data["pubkey"]), context=b"")
-        except (TypeError, ValueError):
+            algorithm = validate_shape(data)
+            validate_signed_event(data, pq_backend=None if algorithm == 'schnorr' else get_backend(algorithm))
+            return True
+        except (TypeError, ValueError, RuntimeError):
             return False
 
     @staticmethod
