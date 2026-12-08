@@ -4,6 +4,31 @@ from nostr import relay_pool_from_env
 from nostr import display_event
 import json
 from unittest.mock import Mock
+import asyncio
+from unittest.mock import AsyncMock
+from stroma import Event, Keys
+import nostr
+
+
+@pytest.mark.parametrize('outcome', ['valid', 'missing', 'wrong-id', 'changed'])
+def test_demo_requires_exact_verified_readback(monkeypatch, capsys, outcome):
+    published = Event(content='round trip', kind=1711)
+    published.sign(Keys())
+    other = Event(content='another event', kind=1711)
+    other.sign(Keys())
+    changed = Event.load(published.data())
+    changed.content = 'changed'
+    results = {'valid': [published], 'missing': [], 'wrong-id': [other], 'changed': [changed]}
+    query = AsyncMock(return_value=results[outcome])
+    monkeypatch.setattr(nostr, 'query_events', query)
+    if outcome == 'valid':
+        asyncio.run(nostr.verify_retrieval('ws://test', published, 'Schnorr'))
+        assert 'valid: True' in capsys.readouterr().out
+    else:
+        with pytest.raises(RuntimeError):
+            asyncio.run(nostr.verify_retrieval('ws://test', published, 'Schnorr'))
+        assert 'valid: True' not in capsys.readouterr().out
+    query.assert_awaited_once_with('ws://test', {'ids': [published.id]})
 
 
 def test_default_relay(monkeypatch):

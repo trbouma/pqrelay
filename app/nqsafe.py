@@ -11,7 +11,7 @@ from stroma.pq import PQBackend
 from stroma.event_algorithms import ALGORITHMS, select_algorithm, validate_signature_shape
 
 
-@lru_cache(maxsize=3)
+@lru_cache(maxsize=len(ALGORITHMS) - 1)
 def get_backend(algorithm="ML-DSA-44"):
     return PQBackend(os.environ.get("PQRELAY_LIBOQS_PATH", "/usr/local/lib/liboqs.so"), algorithm=algorithm)
 
@@ -60,7 +60,7 @@ class PQEvent(Event):
         else:
             algorithm = select_algorithm(self.pub_key, self.data()['tags'])
             if algorithm == 'schnorr' or not _hex(priv_key, ALGORITHMS[algorithm].secret_bytes):
-                raise ValueError("private key size must match selected ML-DSA algorithm")
+                raise ValueError("private key size must match selected PQ algorithm")
             signed = sign_pq_event(self.data(), public_key=self.pub_key,
                                   secret_key=bytes.fromhex(priv_key), backend=get_backend(algorithm))
             self._id, self._sig = signed['id'], signed['sig']

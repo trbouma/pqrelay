@@ -27,16 +27,31 @@ def display_event(event, algorithm, stage):
     print(f"Public key: {len(bytes.fromhex(public['pubkey']))} bytes")
     if public['sig']:
         print(f"Signature: {len(bytes.fromhex(public['sig']))} bytes")
-    if algorithm == "ML-DSA-44":
+    if algorithm.startswith(('ML-DSA-', 'SLH-DSA-')):
         print("Signing input: 32-byte event ID (SHA-256 of canonical event); context: empty")
 
 
+async def verify_retrieval(url, published, algorithm):
+    # Separate exact-ID queries avoid ambiguous combined-filter behavior.
+    events = await query_events(url, {"ids": [published.id]})
+    matches = [event for event in events if event.id == published.id]
+    if not matches:
+        raise RuntimeError(f"{algorithm} event {published.id} was not retrieved from {url}")
+    for event in matches:
+        if event.data() != published.data():
+            raise RuntimeError(f"{algorithm} retrieved event differs from the published event")
+        if not PQEvent.load(event.data()).is_valid():
+            raise RuntimeError(f"{algorithm} retrieved event failed verification")
+    print(f"Retrieved {algorithm}: {published.id}; valid: True; relay: {url}")
+
+
 async def main():
-    keys = get_backend().generate_signing_keypair()
+    algorithm = os.environ.get('PQRELAY_DEMO_ALGORITHM', 'ML-DSA-44')
+    keys = get_backend(algorithm).generate_signing_keypair()
     pq_event = PQEvent(pub_key=keys.public_key.hex(), content="quantum event",
-                       tags=[["t", "quantum_safe"]], kind=1711)
+                       tags=[["t", "quantum_safe"]] + ([] if algorithm == 'ML-DSA-44' else [['alg', algorithm]]), kind=1711)
     pq_event._get_id()
-    display_event(pq_event, "ML-DSA-44", "before signing")
+    display_event(pq_event, algorithm, "before signing")
     pq_event.sign(keys.secret_key.hex())
     regular_keys = Keys()
     regular = Event(kind=1711, content="regular event", pub_key=regular_keys.public_key_hex())
@@ -44,18 +59,15 @@ async def main():
     regular.sign(regular_keys)
     for url in RELAY_POOL:
         client = RelayClient(url)
-        for event, algorithm in ((regular, "secp256k1 / BIP-340"), (pq_event, "ML-DSA-44")):
-            display_event(event, algorithm, f"signed event publishing to {url}")
+        for event, label in ((regular, "secp256k1 / BIP-340"), (pq_event, algorithm)):
+            display_event(event, label, f"signed event publishing to {url}")
             result = await client.publish(event)
             if not result.accepted:
                 raise RuntimeError(f"Relay rejected event: {result.message}")
             print(f"Accepted: {event.id}")
-        events = await query_events(url, {"ids": [regular.id, pq_event.id]})
-        for event in events:
-            valid = PQEvent.load(event.data()).is_valid()
-            print(f"Retrieved: {event.id}; valid: {valid}")
-            if not valid:
-                raise RuntimeError("Retrieved event failed verification")
+        await verify_retrieval(url, regular, "secp256k1 / BIP-340")
+        await verify_retrieval(url, pq_event, algorithm)
+        print(f"PASS: classical and {algorithm} publish/retrieve/verify round trips on {url}")
 
 
 if __name__ == "__main__":

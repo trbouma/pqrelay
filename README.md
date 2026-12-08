@@ -1,7 +1,7 @@
 # Post Quantum Relay
 
 An experimental relay accepting ordinary secp256k1 events and nonstandard
-ML-DSA-44-signed events, plus explicitly tagged ML-DSA-65/87 events. Stroma provides key generation, canonical event hashing,
+ML-DSA-44-signed events, plus explicitly tagged ML-DSA-65/87 and SLH-DSA events. Stroma provides key generation, canonical event hashing,
 classical verification and the optional PQ backend. Generic event signing and
 verification use Stroma's public `sign_pq_event` and `validate_signed_event`
 APIs, preserving existing tagged and untagged wire events. Monstr remains responsible
@@ -101,6 +101,11 @@ The demo uses Stroma's acknowledgement-aware publishing. Its local `pqclient`
 query helper verifies both signature formats; standard Stroma queries intentionally
 accept only classical NIP-01 events. `app/create.py` creates a disposable ML-DSA
 event without publishing it.
+The demo queries each published ID separately and requires both the classical
+and ML-DSA-44 events to be returned unchanged and signature-verified. Missing
+readback is an error, even if publication was acknowledged. A successful run
+prints `PASS: classical and ML-DSA-44 publish/retrieve/verify round trips` for
+each configured relay; acceptance alone is not a complete round trip.
 The older `app/query.py` utility retains Monstr's alias/NIP-04 behavior and is not
 a PQ verification boundary.
 
@@ -122,3 +127,30 @@ liboqs; provision it separately or use Docker.
 
 This remains unaudited experimental software. Passing tests is not a production
 security claim, and a signed plaintext record is still publicly readable.
+## SLH-DSA experimental support
+
+PQRelay accepts all twelve pure FIPS 205 SLH-DSA SHA2/SHAKE parameter sets
+through Stroma. Every event requires a case-sensitive tag such as
+`["alg", "SLH-DSA-SHA2-128f"]`. Untagged Schnorr and ML-DSA-44 events remain
+unchanged. The signing input is the raw 32-byte event ID with empty context;
+HashSLH-DSA and legacy SPHINCS+ are not supported aliases.
+
+The Docker build provisions these algorithms in liboqs 0.16.0. For local builds,
+add `SIG_slh_dsa_pure_sha2_128f` (or the corresponding lowercase parameter-set
+name) to `OQS_MINIMAL_BUILD`, retaining ML-DSA and ML-KEM-768. Missing native
+algorithms fail closed. Push the tested Stroma commit before deploying a relay
+lockfile that references it; both relays continue tracking Stroma `main`.
+
+To exercise a deployed relay from the development environment:
+
+```sh
+PQRELAY_LIBOQS_PATH=/absolute/path/to/liboqs.dylib \
+PQRELAY_DEMO_ALGORITHM=SLH-DSA-SHA2-128f \
+RELAY_POOL=wss://spurline.safebox.dev \
+poetry run python app/nostr.py
+```
+
+This publishes public disposable events and verifies exact readback for both
+Schnorr and SLH-DSA. It does not check witness receipts. Omitting the algorithm
+keeps the existing ML-DSA-44 demo. Signatures are larger (up to 49,856 bytes,
+twice that in hex) and signing can be slower; benchmark before deployment.

@@ -55,7 +55,7 @@ def test_malformed_and_unsupported(field, value):
         PQEvent.load(data)
 
 
-@pytest.fixture(params=['ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87'])
+@pytest.fixture(params=['ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87', 'SLH-DSA-SHA2-128f', 'SLH-DSA-SHAKE-256f'])
 def pq_event(request):
     if not os.environ.get("PQRELAY_LIBOQS_PATH"):
         pytest.skip("Set PQRELAY_LIBOQS_PATH to enable native ML-DSA tests")
@@ -142,6 +142,8 @@ async def test_relay_sqlite_publish_query_and_rejection(tmp_path, pq_event):
         queried = await query_events(f"ws://127.0.0.1:{port}/", {"ids": [pq_event.id]})
         assert len(queried) == 1
         assert PQEvent.load(queried[0].data()).is_valid()
+        from nostr import verify_retrieval
+        await verify_retrieval(f"ws://127.0.0.1:{port}/", pq_event, pq_event.sigalg)
         by_author = await query_events(f"ws://127.0.0.1:{port}/", {'authors': [pq_event.pub_key], '#p': [pq_event.pub_key]})
         assert [event.id for event in by_author] == [pq_event.id]
     finally:

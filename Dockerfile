@@ -17,7 +17,7 @@ RUN git init /tmp/liboqs \
 RUN cmake -S /tmp/liboqs -B /tmp/liboqs/build -G Ninja \
        -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON \
        -DOQS_BUILD_ONLY_LIB=ON -DOQS_USE_OPENSSL=ON \
-       '-DOQS_MINIMAL_BUILD=SIG_ml_dsa_44;SIG_ml_dsa_65;SIG_ml_dsa_87;KEM_ml_kem_768' \
+       '-DOQS_MINIMAL_BUILD=SIG_ml_dsa_44;SIG_ml_dsa_65;SIG_ml_dsa_87;KEM_ml_kem_768;SIG_slh_dsa_pure_sha2_128s;SIG_slh_dsa_pure_sha2_128f;SIG_slh_dsa_pure_sha2_192s;SIG_slh_dsa_pure_sha2_192f;SIG_slh_dsa_pure_sha2_256s;SIG_slh_dsa_pure_sha2_256f;SIG_slh_dsa_pure_shake_128s;SIG_slh_dsa_pure_shake_128f;SIG_slh_dsa_pure_shake_192s;SIG_slh_dsa_pure_shake_192f;SIG_slh_dsa_pure_shake_256s;SIG_slh_dsa_pure_shake_256f' \
        -DCMAKE_INSTALL_PREFIX=/opt/liboqs \
     && cmake --build /tmp/liboqs/build --parallel 4 \
     && cmake --install /tmp/liboqs/build
@@ -42,5 +42,5 @@ ENV PATH="/opt/venv/bin:$PATH" \
 WORKDIR /app
 COPY app /app/app
 RUN mkdir -p /app/data \
-    && python -c 'import os; from stroma.pq import PQBackend; PQBackend(os.environ["PQRELAY_LIBOQS_PATH"])'
+    && python -c 'import os; from stroma.pq import PQBackend; from stroma.event_algorithms import ALGORITHMS; [PQBackend(os.environ["PQRELAY_LIBOQS_PATH"], algorithm=a) for a in ALGORITHMS if a != "schnorr"]'
 CMD ["python", "app/relay.py"]

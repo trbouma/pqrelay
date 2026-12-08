@@ -1382,7 +1382,7 @@ pq = ["liboqs-python (==0.16.0.2)"]
 type = "git"
 url = "https://github.com/trbouma/stroma.git"
 reference = "main"
-resolved_reference = "94d7f4bfd8eda5ca6e9a3b4c2f95b9989d18fd3f"
+resolved_reference = "af58aa456c230ace898571d7b3f1ed6614a31cd7"
 
 [[package]]
 name = "tomli"
